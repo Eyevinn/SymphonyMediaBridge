@@ -79,13 +79,18 @@ void VideoNackReceiveJob::run()
 
 void VideoNackReceiveJob::sendIfCached(const uint16_t sequenceNumber)
 {
-    if (static_cast<int16_t>((_rtxSsrcOutboundContext.lastKeyFrameSequenceNumber & 0xFFFFu) - sequenceNumber) > 0)
+    // Key frames are recorded on the main context only. Compare extended sequence numbers, since the last key frame may
+    // be more than half a 16-bit sequence number cycle old. A cached packet is never newer than the last sent packet.
+    const uint32_t lastSentSequenceNumber = _mainOutboundContext.rewrite.lastSent.sequenceNumber;
+    const uint32_t extendedSequenceNumber =
+        lastSentSequenceNumber - static_cast<uint16_t>(lastSentSequenceNumber - sequenceNumber);
+    if (static_cast<int32_t>(_mainOutboundContext.lastKeyFrameSequenceNumber - extendedSequenceNumber) > 0)
     {
         NACK_LOG("%u ignoring NACK for pre key frame packet %u, key frame at %u",
             "VideoNackReceiveJob",
             _rtxSsrcOutboundContext.ssrc.get(),
             sequenceNumber,
-            _rtxSsrcOutboundContext.lastKeyFrameSequenceNumber);
+            _mainOutboundContext.lastKeyFrameSequenceNumber);
         return;
     }
 
